@@ -1,0 +1,2538 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>专业 PDF 编辑工作台 Studio（导出坐标精准对齐版）</title>
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://unpkg.com/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    :root {
+      --bg-app: #eef2f7;
+      --bg-stage: #e2e8f0;
+      --bg-panel: rgba(255, 255, 255, 0.92);
+      --bg-card: #f8fafc;
+      --bg-toolbar: #f1f5f9;
+      --bg-hover: #e2e8f0;
+      --border: #cbd5e1;
+      --border-light: #e2e8f0;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: rgba(37, 99, 235, 0.12);
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.1);
+      --text: #0f172a;
+      --text-secondary: #334155;
+      --muted: #64748b;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.08);
+      --shadow-page: 0 14px 36px rgba(15, 23, 42, 0.18);
+      --input-bg: #ffffff;
+      --thumb-bg: #f8fafc;
+    }
+
+    html[data-theme="dark"] {
+      --bg-app: #0b1120;
+      --bg-stage: #0f172a;
+      --bg-panel: rgba(15, 23, 42, 0.9);
+      --bg-card: #1e293b;
+      --bg-toolbar: #1e293b;
+      --bg-hover: #334155;
+      --border: #334155;
+      --border-light: #1e293b;
+      --primary: #3b82f6;
+      --primary-hover: #60a5fa;
+      --primary-soft: rgba(59, 130, 246, 0.18);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.14);
+      --text: #f1f5f9;
+      --text-secondary: #cbd5e1;
+      --muted: #94a3b8;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+      --shadow-page: 0 18px 44px rgba(0, 0, 0, 0.65);
+      --input-bg: #0f172a;
+      --thumb-bg: #162032;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg-app);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.55); }
+
+    header {
+      background: var(--bg-panel);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 7px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      box-shadow: var(--shadow-sm);
+      z-index: 10;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 13.5px;
+      white-space: nowrap;
+      letter-spacing: 0.2px;
+    }
+    .brand-badge {
+      background: linear-gradient(135deg, #2563eb, #4f46e5);
+      color: #fff;
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      letter-spacing: 0.6px;
+      font-weight: 700;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.35);
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    button, select, input[type="text"], input[type="number"], input[type="color"], input[type="range"], textarea {
+      font-family: inherit;
+      font-size: 12px;
+    }
+    button {
+      background: var(--bg-toolbar);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 4.5px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+      transition: all 0.14s ease;
+      box-shadow: var(--shadow-sm);
+    }
+    button:hover:not(:disabled) {
+      background: var(--bg-hover);
+      transform: translateY(-0.5px);
+    }
+    button:active:not(:disabled) { transform: translateY(0); }
+    button:disabled { opacity: 0.42; cursor: not-allowed; box-shadow: none; }
+    button.active {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--primary);
+      font-weight: 600;
+    }
+    button.primary {
+      background: linear-gradient(180deg, var(--primary), var(--primary-hover));
+      color: #fff;
+      border-color: transparent;
+      font-weight: 600;
+    }
+    button.primary:hover:not(:disabled) { filter: brightness(1.06); }
+    button.danger-btn {
+      color: var(--danger);
+      border-color: rgba(220, 38, 38, 0.3);
+      background: var(--danger-soft);
+    }
+    button.danger-btn:hover:not(:disabled) { filter: brightness(0.96); }
+
+    .divider {
+      width: 1px;
+      height: 18px;
+      background: var(--border);
+      margin: 0 3px;
+      opacity: 0.7;
+    }
+    .zoom-badge {
+      font-size: 11px;
+      font-weight: 700;
+      min-width: 44px;
+      text-align: center;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 192px 1fr 346px;
+      min-height: 0;
+    }
+
+    aside.thumbs {
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      padding: 10px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .thumb-toolbar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+    .thumb-item {
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      padding: 6px;
+      background: var(--thumb-bg);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .thumb-item:hover { border-color: var(--primary); }
+    .thumb-item.active {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      box-shadow: 0 0 0 2px var(--primary-soft);
+    }
+    .thumb-item canvas {
+      width: 100%;
+      height: auto;
+      display: block;
+      background: #fff;
+      border-radius: 4px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+    }
+    .thumb-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 5px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .thumb-order-btns {
+      display: inline-flex;
+      gap: 2px;
+    }
+    .thumb-order-btns button {
+      padding: 1px 5px;
+      font-size: 10px;
+      line-height: 1.25;
+      box-shadow: none;
+    }
+
+    main.stage {
+      background: var(--bg-stage);
+      background-image: radial-gradient(rgba(148, 163, 184, 0.22) 1px, transparent 1px);
+      background-size: 18px 18px;
+      overflow: auto;
+      padding: 24px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      transition: background-color 0.2s ease;
+    }
+    .page-stage {
+      position: relative;
+      background: #fff;
+      border-radius: 3px;
+      box-shadow: var(--shadow-page);
+      user-select: none;
+    }
+    #pdfCanvas { display: block; border-radius: 3px; }
+    #overlayCanvas {
+      position: absolute;
+      left: 0;
+      top: 0;
+      cursor: default;
+      border-radius: 3px;
+    }
+    .empty-tip {
+      margin-top: 76px;
+      text-align: center;
+      color: var(--muted);
+      background: var(--bg-panel);
+      backdrop-filter: blur(12px);
+      padding: 32px 38px;
+      border-radius: 14px;
+      border: 1px dashed var(--border);
+      box-shadow: var(--shadow-md);
+      max-width: 560px;
+      line-height: 1.8;
+    }
+    .empty-tip-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+
+    aside.props {
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+      padding: 10px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .panel-box {
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      border-radius: 10px;
+      padding: 10px;
+      box-shadow: var(--shadow-sm);
+    }
+    .section-title {
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .field { margin-bottom: 7px; font-size: 12px; }
+    .field:last-child { margin-bottom: 0; }
+    .field label {
+      display: block;
+      margin-bottom: 3px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .field input[type="text"],
+    .field input[type="number"],
+    .field select,
+    .field textarea {
+      width: 100%;
+      padding: 5px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--input-bg);
+      color: var(--text);
+      transition: border-color 0.14s ease;
+    }
+    .field input:focus,
+    .field select:focus,
+    .field textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px var(--primary-soft);
+    }
+    .field textarea { resize: vertical; min-height: 56px; line-height: 1.45; }
+
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .row-3 { display: grid; grid-template-columns: 1.35fr 0.85fr 0.7fr; gap: 5px; }
+    .row-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+    .style-toggles {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+      margin-bottom: 8px;
+    }
+    .style-toggles button { justify-content: center; font-weight: 700; }
+
+    .sig-preview-box {
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      background: #ffffff;
+      height: 62px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 6px;
+      overflow: hidden;
+    }
+    .sig-preview-box img { max-height: 56px; max-width: 100%; object-fit: contain; }
+    .handwrite-pad {
+      width: 100%;
+      height: 88px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #ffffff;
+      cursor: crosshair;
+      display: block;
+      margin-bottom: 6px;
+      touch-action: none;
+    }
+    .hint { font-size: 11px; color: var(--muted); line-height: 1.45; }
+
+    footer {
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border);
+      padding: 5px 14px;
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.58);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow-page);
+      width: 100%;
+      max-width: 540px;
+      padding: 16px 20px;
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .shortcut-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 14px;
+      font-size: 12px;
+    }
+    .shortcut-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 8px;
+      border-radius: 6px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-light);
+    }
+    kbd {
+      background: var(--bg-toolbar);
+      border: 1px solid var(--border);
+      border-bottom-width: 2px;
+      border-radius: 5px;
+      padding: 1px 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="brand-badge">STUDIO</span>
+      <span>PDF 编辑工作台</span>
+    </div>
+
+    <div class="toolbar">
+      <button id="openBtn" class="primary">打开 PDF</button>
+      <input type="file" id="fileInput" accept="application/pdf" hidden />
+      <button id="openProjBtn" title="打开先前保存的 .pdfproj.json 工程">打开工程</button>
+      <input type="file" id="projInput" accept=".json,application/json" hidden />
+      <button id="saveProjBtn" title="保存当前 PDF 与全部对象为工程文件">保存工程</button>
+      <button id="mergeBtn">合并 PDF</button>
+      <input type="file" id="mergeInput" accept="application/pdf" multiple hidden />
+
+      <div class="divider"></div>
+
+      <button id="undoBtn" disabled title="撤销 (Ctrl/Cmd+Z)">↶ 撤销</button>
+      <button id="redoBtn" disabled title="重做 (Ctrl/Cmd+Y / Ctrl+Cmd+Shift+Z)">↷ 重做</button>
+
+      <div class="divider"></div>
+
+      <button id="zoomOutBtn" title="缩小 (- / 滚轮)">－</button>
+      <span id="zoomLabel" class="zoom-badge">100%</span>
+      <button id="zoomInBtn" title="放大 (+ / 滚轮)">＋</button>
+      <button id="zoomResetBtn" title="100% (0)">1:1</button>
+
+      <div class="divider"></div>
+
+      <button data-tool="select" class="active" title="选择/拖动/框选/多选 (V)">选择</button>
+      <button data-tool="edit_pdf_text" title="点击 PDF 页面内嵌文字进行编辑 (E)">编辑文本</button>
+      <button data-tool="text" title="添加新文字 (T)">加文字</button>
+      <button id="insertImgBtn" title="插入本地图片">插图</button>
+      <input type="file" id="imgInput" accept="image/png,image/jpeg,image/webp" hidden />
+      <button data-tool="stamp" title="点击页面放置当前签名/印章 (S)">签章</button>
+
+      <div class="divider"></div>
+
+      <button data-tool="highlight" title="荧光笔 (H)">荧光</button>
+      <button data-tool="draw" title="画笔 (P)">画笔</button>
+      <button data-tool="line" title="直线">直线</button>
+      <button data-tool="arrow" title="箭头">箭头</button>
+      <button data-tool="rect" title="矩形">矩形</button>
+      <button data-tool="ellipse" title="圆形">圆形</button>
+      <button data-tool="underline" title="下划线">下划</button>
+      <button data-tool="strike" title="删除线">删除线</button>
+      <button data-tool="erase" title="橡皮擦">擦除</button>
+
+      <div class="divider"></div>
+
+      <button id="exportPdfBtn" class="primary">导出 PDF</button>
+      <button id="exportPngBtn">导 PNG</button>
+      <button id="exportJpgBtn">导 JPG</button>
+
+      <div class="divider"></div>
+
+      <button id="themeToggleBtn" title="切换深色/浅色模式">🌙 深色</button>
+      <button id="shortcutHelpBtn" title="查看全部快捷键 (?)">⌨ 快捷键</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="thumbs">
+      <div class="thumb-toolbar">
+        <button id="addPageBtn" title="在当前页后添加空白页">+ 空白页</button>
+        <button id="dupPageBtn" title="复制当前页">复制页</button>
+        <button id="rotatePageBtn" title="顺时针旋转 90°">旋转 90°</button>
+        <button id="delPageBtn" class="danger-btn" title="删除当前页">删当前页</button>
+      </div>
+      <div id="thumbsList" style="display:flex;flex-direction:column;gap:8px;">
+        <div class="hint">页面缩略图（支持 [ / ] 翻页）</div>
+      </div>
+    </aside>
+
+    <main class="stage" id="stageContainer" title="在画布区域滚动鼠标滚轮可放大/缩小">
+      <div id="emptyTip" class="empty-tip">
+        <div class="empty-tip-title">专业 PDF 编辑工作台 Studio</div>
+        <div>
+          点击左上角 <b>打开 PDF</b> 开始编辑。已修复导出坐标与字号对齐，支持 <b>提取并锁定原字体</b>、<b>鼠标滚轮缩放</b>、<b>粗体 / 斜体 / 下划线</b> 与 <b>深色模式</b>（按 <kbd>?</kbd> 查看快捷键）。
+        </div>
+      </div>
+      <div id="pageStage" class="page-stage" style="display:none;">
+        <canvas id="pdfCanvas"></canvas>
+        <canvas id="overlayCanvas"></canvas>
+      </div>
+    </main>
+
+    <aside class="props">
+      <div class="panel-box" id="objPropsBox">
+        <div class="section-title">
+          <span>对象属性与图层</span>
+          <span id="selCountBadge" style="font-size:11px;color:var(--primary);">未选中</span>
+        </div>
+
+        <div class="row-4" style="margin-bottom:7px;">
+          <button id="bringTopBtn" title="置顶">置顶</button>
+          <button id="moveUpBtn" title="上移一层">上移</button>
+          <button id="moveDownBtn" title="下移一层">下移</button>
+          <button id="sendBottomBtn" title="置底">置底</button>
+        </div>
+
+        <div class="row-3" style="margin-bottom:8px;">
+          <button id="copyObjBtn" title="复制 (Ctrl/Cmd+C)">复制</button>
+          <button id="pasteObjBtn" title="粘贴 (Ctrl/Cmd+V)">粘贴</button>
+          <button id="delObjBtn" class="danger-btn" title="删除选中对象 (Delete/Backspace)">删除</button>
+        </div>
+
+        <div class="field" id="textContentField">
+          <label id="origFontHint">文字内容（原文提取字体将自动锁定，不随切换自动更改）</label>
+          <input type="text" id="propTextInput" placeholder="输入或修改文字..." />
+        </div>
+
+        <div class="style-toggles">
+          <button id="toggleBoldBtn" title="粗体"><b>B</b> 粗体</button>
+          <button id="toggleItalicBtn" title="斜体"><i>I</i> 斜体</button>
+          <button id="toggleUnderlineBtn" title="下划线"><span style="text-decoration:underline;">U</span> 下划线</button>
+        </div>
+
+        <div class="row-3">
+          <div class="field">
+            <label>字体</label>
+            <select id="propFontFamily">
+              <option value="cn_sans">思源黑体 (黑体)</option>
+              <option value="song">宋体 / 明体</option>
+              <option value="kai">楷体 / 行楷</option>
+              <option value="fangsong">仿宋</option>
+              <option value="yahei">微软雅黑 / 苹方</option>
+              <option value="sans">Helvetica (无衬线)</option>
+              <option value="serif">Times (衬线)</option>
+              <option value="georgia">Georgia (优雅衬线)</option>
+              <option value="mono">Courier (等宽)</option>
+              <option value="script">手写草书 (Script)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>字号(pt)</label>
+            <input type="number" id="propFontSize" value="16" min="8" max="96" />
+          </div>
+          <div class="field">
+            <label>颜色</label>
+            <input type="color" id="propColor" value="#0f172a" style="width:100%;height:27px;" />
+          </div>
+        </div>
+
+        <div class="row-2">
+          <div class="field">
+            <label>透明度 (<span id="opacityVal">100%</span>)</label>
+            <input type="range" id="propOpacity" min="10" max="100" value="100" style="width:100%;" />
+          </div>
+          <div class="field">
+            <label>旋转角度 (<span id="angleVal">0°</span>)</label>
+            <input type="range" id="propAngle" min="-180" max="180" value="0" style="width:100%;" />
+          </div>
+        </div>
+
+        <div class="field" id="cropField">
+          <label>图片裁剪比例 (<span id="cropVal">100%</span>)</label>
+          <input type="range" id="propCrop" min="30" max="100" value="100" style="width:100%;" />
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <div class="section-title">
+          <span>签名与盖章</span>
+          <button id="clearPadBtn" style="padding:2px 6px;font-size:11px;">清空手写</button>
+        </div>
+        <canvas id="handwritePad" class="handwrite-pad" width="300" height="88"></canvas>
+        <div class="row-2" style="margin-bottom:6px;">
+          <button id="useHandwriteBtn" class="primary" style="justify-content:center;">使用手写签名</button>
+          <button id="pickStampBtn" style="justify-content:center;">上传签章图片</button>
+          <input type="file" id="stampInput" accept="image/png,image/jpeg,image/webp" hidden />
+        </div>
+
+        <div class="row-2">
+          <div class="field">
+            <label>姓名生成签名</label>
+            <input type="text" id="signerNameInput" value="林默" placeholder="输入姓名" />
+          </div>
+          <div class="field">
+            <label>笔势 / 墨色</label>
+            <div style="display:flex;gap:4px;">
+              <select id="sigStyleSelect">
+                <option value="cursive">连笔</option>
+                <option value="brush">挥毫</option>
+                <option value="script">草书</option>
+              </select>
+              <select id="sigColorSelect">
+                <option value="#0f172a">黑</option>
+                <option value="#1e3a8a">蓝</option>
+                <option value="#b91c1c">红</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="sig-preview-box">
+          <img id="sigPreviewImg" alt="签章预览" />
+        </div>
+        <button id="genSigBtn" style="width:100%;justify-content:center;">生成姓名签名并设为盖章</button>
+        <div id="stampStatus" class="hint" style="margin-top:4px;">当前签章：未设置</div>
+      </div>
+
+      <div class="panel-box">
+        <div class="section-title">文字提取与 OCR</div>
+        <div class="row-2" style="margin-bottom:6px;">
+          <button id="extractTextBtn" style="justify-content:center;">提取内嵌文字</button>
+          <button id="ocrTextBtn" style="justify-content:center;">扫描件 OCR</button>
+        </div>
+        <div class="field">
+          <textarea id="recognizedText" placeholder="提取或 OCR 识别结果将显示在这里..."></textarea>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <div class="section-title">按页码拆分导出</div>
+        <div class="row-2">
+          <div class="field">
+            <label>起始页</label>
+            <input type="number" id="splitStart" value="1" min="1" />
+          </div>
+          <div class="field">
+            <label>结束页</label>
+            <input type="number" id="splitEnd" value="1" min="1" />
+          </div>
+        </div>
+        <button id="splitExportBtn" style="width:100%;justify-content:center;">拆分并导出该段 PDF</button>
+      </div>
+    </aside>
+  </div>
+
+  <footer>
+    <span id="statusText">就绪 — 导出坐标与基线已修复，支持深色模式与快捷键</span>
+    <span id="pageInfo">第 0 / 0 页</span>
+  </footer>
+
+  <div id="shortcutModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span id="modalTitle">键盘快捷键速查</span>
+        <button id="closeModalBtn">✕ 关闭 (Esc)</button>
+      </div>
+      <div class="shortcut-grid">
+        <div class="shortcut-item"><span>选择 / 拖动 / 框选</span><kbd>V</kbd></div>
+        <div class="shortcut-item"><span>编辑 PDF 原文本</span><kbd>E</kbd></div>
+        <div class="shortcut-item"><span>添加新文字</span><kbd>T</kbd></div>
+        <div class="shortcut-item"><span>放置签章</span><kbd>S</kbd></div>
+        <div class="shortcut-item"><span>画笔 / 荧光笔</span><kbd>P</kbd> / <kbd>H</kbd></div>
+        <div class="shortcut-item"><span>上一页 / 下一页</span><kbd>[</kbd> / <kbd>]</kbd></div>
+        <div class="shortcut-item"><span>放大 / 缩小 / 100%</span><kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd></div>
+        <div class="shortcut-item"><span>撤销 / 重做</span><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd></div>
+        <div class="shortcut-item"><span>复制 / 粘贴</span><kbd>Ctrl+C</kbd> / <kbd>Ctrl+V</kbd></div>
+        <div class="shortcut-item"><span>删除选中对象</span><kbd>Delete</kbd> / <kbd>Backspace</kbd></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    const { PDFDocument, rgb, degrees, StandardFonts } = PDFLib;
+
+    const themeToggleBtn = document.getElementById("themeToggleBtn");
+    function applyTheme(mode) {
+      const dark = mode === "dark";
+      document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+      themeToggleBtn.textContent = dark ? "☀️ 浅色" : "🌙 深色";
+      localStorage.setItem("pdf_studio_theme", mode);
+    }
+    const savedTheme = localStorage.getItem("pdf_studio_theme");
+    const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    applyTheme(savedTheme || (prefersDark ? "dark" : "light"));
+    themeToggleBtn.addEventListener("click", () => {
+      const cur = document.documentElement.getAttribute("data-theme");
+      applyTheme(cur === "dark" ? "light" : "dark");
+    });
+
+    const shortcutModal = document.getElementById("shortcutModal");
+    function openShortcutModal() { shortcutModal.classList.add("open"); }
+    function closeShortcutModal() { shortcutModal.classList.remove("open"); }
+    document.getElementById("shortcutHelpBtn").addEventListener("click", openShortcutModal);
+    document.getElementById("closeModalBtn").addEventListener("click", closeShortcutModal);
+    shortcutModal.addEventListener("click", (e) => {
+      if (e.target === shortcutModal) closeShortcutModal();
+    });
+
+    let pdfBytes = null;
+    let pdfJsDoc = null;
+    let currentPage = 1;
+    let totalPages = 0;
+    let currentTool = "select";
+
+    const BASE_SCALE = 1.25;
+    let zoomFactor = 1.0;
+
+    // 记录每页在 BASE_SCALE=1 下的逻辑尺寸，确保导出映射与缩放完全解耦
+    let pageBaseDims = {};
+
+    let currentPdfTextItems = [];
+    let pageObjects = {};
+    let selectedIds = [];
+    let clipboardObjs = [];
+
+    const undoStack = [];
+    const redoStack = [];
+    const MAX_HISTORY = 30;
+
+    let stampAsset = null;
+    const imgCache = new Map();
+
+    let pointerDown = false;
+    let interactionMode = null;
+    let activeHandle = null;
+    let startBasePt = null;
+    let marqueeRect = null;
+    let activeShapeObj = null;
+    let dragSnapshots = null;
+
+    let defaultTextStyle = {
+      bold: false,
+      italic: false,
+      underline: false
+    };
+
+    const statusText = document.getElementById("statusText");
+    const pageInfo = document.getElementById("pageInfo");
+    const thumbsList = document.getElementById("thumbsList");
+    const emptyTip = document.getElementById("emptyTip");
+    const pageStage = document.getElementById("pageStage");
+    const pdfCanvas = document.getElementById("pdfCanvas");
+    const overlayCanvas = document.getElementById("overlayCanvas");
+    const pdfCtx = pdfCanvas.getContext("2d");
+    const ovCtx = overlayCanvas.getContext("2d");
+
+    function uid() {
+      return "obj_" + Math.random().toString(36).slice(2, 10);
+    }
+
+    function setStatus(msg) {
+      statusText.textContent = msg;
+    }
+
+    function ensurePageObjs(pageNum) {
+      if (!pageObjects[pageNum]) pageObjects[pageNum] = [];
+      return pageObjects[pageNum];
+    }
+
+    function getCurrentObjs() {
+      return ensurePageObjs(currentPage);
+    }
+
+    function getSelectedObjs() {
+      const list = getCurrentObjs();
+      return list.filter((o) => selectedIds.includes(o.id));
+    }
+
+    function getPrimarySelected() {
+      const sel = getSelectedObjs();
+      return sel.length ? sel[sel.length - 1] : null;
+    }
+
+    function parsePdfFontDescriptor(page, fontKey) {
+      let realName = fontKey || "";
+      try {
+        if (page && page.commonObjs && page.commonObjs.has(fontKey)) {
+          const fontObj = page.commonObjs.get(fontKey);
+          if (fontObj && fontObj.name) realName = fontObj.name;
+        }
+      } catch (_) {}
+
+      const lower = String(realName).toLowerCase();
+      const isBold = lower.includes("bold") || lower.includes("black") || lower.includes("heavy") || lower.includes("semibold");
+      const isItalic = lower.includes("italic") || lower.includes("oblique") || lower.includes("slant");
+
+      let family = "cn_sans";
+      if (lower.includes("courier") || lower.includes("mono") || lower.includes("consolas")) {
+        family = "mono";
+      } else if (lower.includes("georgia")) {
+        family = "georgia";
+      } else if (lower.includes("times") || lower.includes("ming") || lower.includes("song") || lower.includes("serif")) {
+        family = "song";
+      } else if (lower.includes("kai")) {
+        family = "kai";
+      } else if (lower.includes("fangsong")) {
+        family = "fangsong";
+      } else if (lower.includes("script") || lower.includes("cursive")) {
+        family = "script";
+      } else if (lower.includes("yahei") || lower.includes("pingfang")) {
+        family = "yahei";
+      } else if (/^[a-z0-9+_-]*(helvetica|arial|sans)/i.test(lower)) {
+        family = "sans";
+      }
+
+      return { realName, family, isBold, isItalic };
+    }
+
+    function getCssFont(family, sizePt, scale = zoomFactor, bold = false, italic = false) {
+      const px = Math.max(8, Math.round(sizePt * scale));
+      const italicPart = (italic || family === "script") ? "italic " : "";
+      const boldPart = bold ? "bold " : "";
+      switch (family) {
+        case "song":
+          return `${italicPart}${boldPart}${px}px "SimSun", "Songti SC", "Noto Serif CJK SC", Georgia, serif`;
+        case "kai":
+          return `${italicPart}${boldPart}${px}px "KaiTi", "STKaiti", "Kaiti SC", cursive, serif`;
+        case "fangsong":
+          return `${italicPart}${boldPart}${px}px "FangSong", "STFangsong", "Fangsong SC", serif`;
+        case "yahei":
+          return `${italicPart}${boldPart}${px}px "Microsoft YaHei", "PingFang SC", sans-serif`;
+        case "sans":
+          return `${italicPart}${boldPart}${px}px Helvetica, Arial, sans-serif`;
+        case "serif":
+          return `${italicPart}${boldPart}${px}px "Times New Roman", Times, serif`;
+        case "georgia":
+          return `${italicPart}${boldPart}${px}px Georgia, "Times New Roman", serif`;
+        case "mono":
+          return `${italicPart}${boldPart}${px}px "Courier New", Consolas, monospace`;
+        case "script":
+          return `italic ${boldPart}${px}px "Brush Script MT", "Segoe Script", "STKaiti", cursive`;
+        case "cn_sans":
+        default:
+          return `${italicPart}${boldPart}${px}px "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif`;
+      }
+    }
+
+    function pushHistory() {
+      if (!pdfBytes) return;
+      undoStack.push({
+        pdfBytes: pdfBytes.slice(),
+        pageObjects: JSON.parse(JSON.stringify(pageObjects)),
+        currentPage,
+        selectedIds: [...selectedIds]
+      });
+      if (undoStack.length > MAX_HISTORY) undoStack.shift();
+      redoStack.length = 0;
+      syncHistoryButtons();
+    }
+
+    function syncHistoryButtons() {
+      document.getElementById("undoBtn").disabled = undoStack.length === 0;
+      document.getElementById("redoBtn").disabled = redoStack.length === 0;
+    }
+
+    async function undo() {
+      if (!undoStack.length) return;
+      redoStack.push({
+        pdfBytes: pdfBytes.slice(),
+        pageObjects: JSON.parse(JSON.stringify(pageObjects)),
+        currentPage,
+        selectedIds: [...selectedIds]
+      });
+      const snap = undoStack.pop();
+      pdfBytes = snap.pdfBytes;
+      pageObjects = snap.pageObjects;
+      selectedIds = snap.selectedIds || [];
+      syncHistoryButtons();
+      await reloadPdf(snap.currentPage);
+      setStatus("已撤销。");
+    }
+
+    async function redo() {
+      if (!redoStack.length) return;
+      undoStack.push({
+        pdfBytes: pdfBytes.slice(),
+        pageObjects: JSON.parse(JSON.stringify(pageObjects)),
+        currentPage,
+        selectedIds: [...selectedIds]
+      });
+      const snap = redoStack.pop();
+      pdfBytes = snap.pdfBytes;
+      pageObjects = snap.pageObjects;
+      selectedIds = snap.selectedIds || [];
+      syncHistoryButtons();
+      await reloadPdf(snap.currentPage);
+      setStatus("已重做。");
+    }
+
+    document.getElementById("undoBtn").addEventListener("click", undo);
+    document.getElementById("redoBtn").addEventListener("click", redo);
+
+    async function setZoom(z) {
+      if (!pdfJsDoc) return;
+      zoomFactor = Math.min(2.5, Math.max(0.5, Number(z.toFixed(2))));
+      document.getElementById("zoomLabel").textContent = `${Math.round(zoomFactor * 100)}%`;
+      await renderPage(currentPage);
+    }
+
+    document.getElementById("zoomInBtn").addEventListener("click", () => setZoom(zoomFactor + 0.15));
+    document.getElementById("zoomOutBtn").addEventListener("click", () => setZoom(zoomFactor - 0.15));
+    document.getElementById("zoomResetBtn").addEventListener("click", () => setZoom(1.0));
+
+    document.getElementById("stageContainer").addEventListener("wheel", (e) => {
+      if (!pdfJsDoc) return;
+      e.preventDefault();
+      const step = e.deltaY < 0 ? 0.1 : -0.1;
+      setZoom(zoomFactor + step);
+    }, { passive: false });
+
+    function setTool(tool) {
+      currentTool = tool;
+      document.querySelectorAll("[data-tool]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.tool === tool);
+      });
+      if (tool === "select") overlayCanvas.style.cursor = "default";
+      else if (tool === "edit_pdf_text") overlayCanvas.style.cursor = "text";
+      else overlayCanvas.style.cursor = "crosshair";
+      redrawOverlay();
+    }
+
+    document.querySelectorAll("[data-tool]").forEach((btn) => {
+      btn.addEventListener("click", () => setTool(btn.dataset.tool));
+    });
+
+    async function goToPage(targetPage) {
+      if (!pdfJsDoc || totalPages < 1) return;
+      const clamped = Math.min(totalPages, Math.max(1, targetPage));
+      if (clamped === currentPage) return;
+      currentPage = clamped;
+      selectedIds = [];
+      document.querySelectorAll(".thumb-item").forEach((el, idx) => {
+        el.classList.toggle("active", idx + 1 === currentPage);
+      });
+      await renderPage(currentPage);
+    }
+
+    async function extractPdfTextItemsForPage(page) {
+      currentPdfTextItems = [];
+      try {
+        const vp = page.getViewport({ scale: BASE_SCALE });
+        const content = await page.getTextContent();
+        for (const item of content.items) {
+          if (!item.str || !item.str.trim()) continue;
+          const tx = pdfjsLib.Util.transform(vp.transform, item.transform);
+          const fontHeight = Math.max(8, Math.hypot(tx[2], tx[3]) || item.height * BASE_SCALE || 14);
+          const width = Math.max(12, (item.width || 0) * BASE_SCALE);
+          const baselineX = tx[4];
+          const baselineY = tx[5];
+          const desc = parsePdfFontDescriptor(page, item.fontName || "");
+          currentPdfTextItems.push({
+            str: item.str,
+            realFontName: desc.realName,
+            inferredFamily: desc.family,
+            isBold: desc.isBold,
+            isItalic: desc.isItalic,
+            x: baselineX,
+            y: baselineY - fontHeight * 0.82,
+            w: width,
+            h: fontHeight * 1.15,
+            baselineX,
+            baselineY,
+            fontSizePt: Math.max(8, Math.round(fontHeight / BASE_SCALE))
+          });
+        }
+      } catch (_) {
+        currentPdfTextItems = [];
+      }
+    }
+
+    function hitPdfTextItem(pos) {
+      for (let i = currentPdfTextItems.length - 1; i >= 0; i--) {
+        const it = currentPdfTextItems[i];
+        if (pos.x >= it.x - 3 && pos.x <= it.x + it.w + 3 && pos.y >= it.y - 3 && pos.y <= it.y + it.h + 3) {
+          return it;
+        }
+      }
+      return null;
+    }
+
+    function getObjBounds(obj) {
+      if (obj.type === "text") {
+        ovCtx.save();
+        ovCtx.font = getCssFont(obj.fontFamily || "cn_sans", obj.fontSize || 16, 1, !!obj.bold, !!obj.italic);
+        const w = Math.max(24, ovCtx.measureText(obj.text || "").width);
+        const h = (obj.fontSize || 16) * 1.2;
+        ovCtx.restore();
+        return { x: obj.x, y: obj.y - h * 0.82, w, h };
+      }
+      if (obj.type === "pdf_text_edit") {
+        ovCtx.save();
+        ovCtx.font = getCssFont(obj.fontFamily || "cn_sans", obj.fontSize || 14, 1, !!obj.bold, !!obj.italic);
+        const txtW = ovCtx.measureText(obj.text || "").width;
+        const w = Math.max(24, obj.w || 40, txtW);
+        const h = Math.max(12, obj.h || (obj.fontSize || 14) * 1.15);
+        ovCtx.restore();
+        return { x: obj.x, y: obj.y, w, h };
+      }
+      if (obj.type === "line" || obj.type === "arrow" || obj.type === "underline" || obj.type === "strike") {
+        const minX = Math.min(obj.x, obj.x2);
+        const minY = Math.min(obj.y, obj.y2);
+        const w = Math.max(8, Math.abs(obj.x2 - obj.x));
+        const h = Math.max(8, Math.abs(obj.y2 - obj.y));
+        return { x: minX, y: minY, w, h };
+      }
+      if (obj.type === "draw") {
+        const pts = obj.points || [];
+        if (!pts.length) return { x: 0, y: 0, w: 10, h: 10 };
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const p of pts) {
+          if (p.x < minX) minX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y > maxY) maxY = p.y;
+        }
+        return { x: minX, y: minY, w: Math.max(8, maxX - minX), h: Math.max(8, maxY - minY) };
+      }
+      return {
+        x: obj.x || 0,
+        y: obj.y || 0,
+        w: Math.max(12, obj.w || 40),
+        h: Math.max(12, obj.h || 24)
+      };
+    }
+
+    function getCachedImage(dataUrl) {
+      if (!dataUrl) return null;
+      if (imgCache.has(dataUrl)) return imgCache.get(dataUrl);
+      const im = new Image();
+      im.src = dataUrl;
+      im.onload = () => redrawOverlay();
+      imgCache.set(dataUrl, im);
+      return im;
+    }
+
+    function hexToRgbTuple(hex) {
+      const clean = (hex || "#000000").replace("#", "");
+      const num = parseInt(clean, 16);
+      return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+    }
+
+    function hexToRgba(hex, alpha = 1) {
+      const [r, g, b] = hexToRgbTuple(hex);
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    function drawTextWithUnderline(ctx, text, x, y, sizePx, color, underline) {
+      ctx.fillStyle = color;
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(text, x, y);
+      if (underline && text) {
+        const w = ctx.measureText(text).width;
+        const uy = y + Math.max(2, sizePx * 0.14);
+        ctx.beginPath();
+        ctx.moveTo(x, uy);
+        ctx.lineTo(x + w, uy);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(1, sizePx * 0.065);
+        ctx.stroke();
+      }
+    }
+
+    function drawSingleObject(ctx, obj, scale) {
+      const opacity = (obj.opacity ?? 100) / 100;
+      const angleRad = ((obj.angle || 0) * Math.PI) / 180;
+      const b = getObjBounds(obj);
+      const cx = (b.x + b.w / 2) * scale;
+      const cy = (b.y + b.h / 2) * scale;
+
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.05, Math.min(1, opacity));
+      if (angleRad !== 0 && obj.type !== "draw") {
+        ctx.translate(cx, cy);
+        ctx.rotate(angleRad);
+        ctx.translate(-cx, -cy);
+      }
+
+      const color = obj.color || "#0f172a";
+
+      if (obj.type === "pdf_text_edit") {
+        ctx.fillStyle = obj.bgColor || "#ffffff";
+        ctx.fillRect((obj.x - 1) * scale, (obj.y - 1) * scale, (b.w + 4) * scale, (b.h + 2) * scale);
+        const sz = obj.fontSize || 14;
+        ctx.font = getCssFont(obj.fontFamily || "cn_sans", sz, scale, !!obj.bold, !!obj.italic);
+        drawTextWithUnderline(
+          ctx,
+          obj.text || "",
+          (obj.baselineX ?? obj.x) * scale,
+          (obj.baselineY ?? (obj.y + b.h * 0.82)) * scale,
+          sz * scale,
+          color,
+          !!obj.underline
+        );
+      } else if (obj.type === "text") {
+        const sz = obj.fontSize || 16;
+        ctx.font = getCssFont(obj.fontFamily || "cn_sans", sz, scale, !!obj.bold, !!obj.italic);
+        drawTextWithUnderline(ctx, obj.text || "", obj.x * scale, obj.y * scale, sz * scale, color, !!obj.underline);
+      } else if (obj.type === "image" || obj.type === "stamp") {
+        const im = getCachedImage(obj.dataUrl);
+        if (im && im.complete && im.naturalWidth > 0) {
+          const cropRatio = (obj.cropRatio ?? 100) / 100;
+          ctx.drawImage(
+            im,
+            0,
+            0,
+            im.naturalWidth * cropRatio,
+            im.naturalHeight * cropRatio,
+            obj.x * scale,
+            obj.y * scale,
+            obj.w * scale,
+            obj.h * scale
+          );
+        } else {
+          ctx.strokeStyle = color;
+          ctx.strokeRect(obj.x * scale, obj.y * scale, obj.w * scale, obj.h * scale);
+        }
+      } else if (obj.type === "highlight") {
+        ctx.fillStyle = hexToRgba(obj.color || "#facc15", 0.38);
+        ctx.fillRect(obj.x * scale, obj.y * scale, obj.w * scale, obj.h * scale);
+      } else if (obj.type === "erase") {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(obj.x * scale, obj.y * scale, obj.w * scale, obj.h * scale);
+      } else if (obj.type === "draw") {
+        const pts = obj.points || [];
+        if (pts.length > 1) {
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x * scale, pts[0].y * scale);
+          for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x * scale, pts[i].y * scale);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = (obj.strokeWidth || 2.5) * scale;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.stroke();
+        }
+      } else if (obj.type === "line" || obj.type === "underline" || obj.type === "strike") {
+        ctx.beginPath();
+        ctx.moveTo(obj.x * scale, obj.y * scale);
+        ctx.lineTo(obj.x2 * scale, obj.y2 * scale);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = (obj.type === "line" ? 2.2 : 1.8) * scale;
+        ctx.stroke();
+      } else if (obj.type === "arrow") {
+        const x1 = obj.x * scale, y1 = obj.y * scale, x2 = obj.x2 * scale, y2 = obj.y2 * scale;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.2 * scale;
+        ctx.stroke();
+        const headLen = 10 * scale;
+        const ang = Math.atan2(y2 - y1, x2 - x1);
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - headLen * Math.cos(ang - Math.PI / 6), y2 - headLen * Math.sin(ang - Math.PI / 6));
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - headLen * Math.cos(ang + Math.PI / 6), y2 - headLen * Math.sin(ang + Math.PI / 6));
+        ctx.stroke();
+      } else if (obj.type === "rect") {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2 * scale;
+        ctx.strokeRect(obj.x * scale, obj.y * scale, obj.w * scale, obj.h * scale);
+      } else if (obj.type === "ellipse") {
+        const rx = (obj.w * scale) / 2;
+        const ry = (obj.h * scale) / 2;
+        ctx.beginPath();
+        ctx.ellipse(obj.x * scale + rx, obj.y * scale + ry, Math.max(1, Math.abs(rx)), Math.max(1, Math.abs(ry)), 0, 0, Math.PI * 2);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2 * scale;
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    function getHandles(b) {
+      const z = zoomFactor;
+      const x = b.x * z, y = b.y * z, w = b.w * z, h = b.h * z;
+      return {
+        nw: { x, y },
+        ne: { x: x + w, y },
+        sw: { x, y: y + h },
+        se: { x: x + w, y: y + h },
+        rot: { x: x + w / 2, y: y - 22 }
+      };
+    }
+
+    function redrawOverlay() {
+      ovCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+      if (currentTool === "edit_pdf_text") {
+        ovCtx.save();
+        ovCtx.strokeStyle = "rgba(37, 99, 235, 0.35)";
+        ovCtx.lineWidth = 1;
+        ovCtx.setLineDash([3, 3]);
+        for (const it of currentPdfTextItems) {
+          ovCtx.strokeRect(it.x * zoomFactor, it.y * zoomFactor, it.w * zoomFactor, it.h * zoomFactor);
+        }
+        ovCtx.restore();
+      }
+
+      const list = getCurrentObjs();
+      for (const obj of list) {
+        drawSingleObject(ovCtx, obj, zoomFactor);
+      }
+
+      const sel = getSelectedObjs();
+      for (const obj of sel) {
+        const b = getObjBounds(obj);
+        const x = b.x * zoomFactor, y = b.y * zoomFactor, w = b.w * zoomFactor, h = b.h * zoomFactor;
+        ovCtx.save();
+        ovCtx.strokeStyle = "#2563eb";
+        ovCtx.lineWidth = 1.5;
+        ovCtx.setLineDash([4, 3]);
+        ovCtx.strokeRect(x - 2, y - 2, w + 4, h + 4);
+        ovCtx.setLineDash([]);
+
+        if (sel.length === 1 && currentTool === "select") {
+          const hs = getHandles(b);
+          ovCtx.beginPath();
+          ovCtx.moveTo(x + w / 2, y - 2);
+          ovCtx.lineTo(hs.rot.x, hs.rot.y);
+          ovCtx.stroke();
+
+          for (const k of ["nw", "ne", "sw", "se"]) {
+            const pt = hs[k];
+            ovCtx.fillStyle = "#ffffff";
+            ovCtx.fillRect(pt.x - 4, pt.y - 4, 8, 8);
+            ovCtx.strokeRect(pt.x - 4, pt.y - 4, 8, 8);
+          }
+          ovCtx.beginPath();
+          ovCtx.arc(hs.rot.x, hs.rot.y, 5, 0, Math.PI * 2);
+          ovCtx.fillStyle = "#2563eb";
+          ovCtx.fill();
+        }
+        ovCtx.restore();
+      }
+
+      if (marqueeRect) {
+        ovCtx.save();
+        ovCtx.fillStyle = "rgba(37, 99, 235, 0.12)";
+        ovCtx.strokeStyle = "#2563eb";
+        ovCtx.lineWidth = 1;
+        ovCtx.fillRect(
+          marqueeRect.x * zoomFactor,
+          marqueeRect.y * zoomFactor,
+          marqueeRect.w * zoomFactor,
+          marqueeRect.h * zoomFactor
+        );
+        ovCtx.strokeRect(
+          marqueeRect.x * zoomFactor,
+          marqueeRect.y * zoomFactor,
+          marqueeRect.w * zoomFactor,
+          marqueeRect.h * zoomFactor
+        );
+        ovCtx.restore();
+      }
+
+      syncPropertyPanel();
+    }
+
+    function syncPropertyPanel() {
+      const sel = getSelectedObjs();
+      const badge = document.getElementById("selCountBadge");
+      const hint = document.getElementById("origFontHint");
+
+      if (!sel.length) {
+        badge.textContent = "未选中";
+        hint.textContent = "文字内容（默认样式用于新文字；选中对象后仅修改该对象）";
+        document.getElementById("toggleBoldBtn").classList.toggle("active", defaultTextStyle.bold);
+        document.getElementById("toggleItalicBtn").classList.toggle("active", defaultTextStyle.italic);
+        document.getElementById("toggleUnderlineBtn").classList.toggle("active", defaultTextStyle.underline);
+        return;
+      }
+
+      badge.textContent = sel.length === 1 ? `已选 1 项 (${sel[0].type})` : `已多选 ${sel.length} 项`;
+      const primary = sel[sel.length - 1];
+
+      if (primary.origFontName) {
+        hint.textContent = `原文提取字体：${primary.origFontName}（已锁定，不会自动更改）`;
+      } else {
+        hint.textContent = "文字内容（当前对象字体已锁定，不会自动更改）";
+      }
+
+      document.getElementById("propTextInput").value = primary.text || "";
+      if (primary.fontFamily) document.getElementById("propFontFamily").value = primary.fontFamily;
+      if (primary.fontSize) document.getElementById("propFontSize").value = primary.fontSize;
+      if (primary.color) document.getElementById("propColor").value = primary.color;
+
+      document.getElementById("toggleBoldBtn").classList.toggle("active", !!primary.bold);
+      document.getElementById("toggleItalicBtn").classList.toggle("active", !!primary.italic);
+      document.getElementById("toggleUnderlineBtn").classList.toggle("active", !!primary.underline);
+
+      const op = primary.opacity ?? 100;
+      document.getElementById("propOpacity").value = op;
+      document.getElementById("opacityVal").textContent = `${op}%`;
+      const ang = primary.angle ?? 0;
+      document.getElementById("propAngle").value = ang;
+      document.getElementById("angleVal").textContent = `${ang}°`;
+      const cr = primary.cropRatio ?? 100;
+      document.getElementById("propCrop").value = cr;
+      document.getElementById("cropVal").textContent = `${cr}%`;
+    }
+
+    document.getElementById("toggleBoldBtn").addEventListener("click", () => {
+      const sel = getSelectedObjs();
+      if (!sel.length) {
+        defaultTextStyle.bold = !defaultTextStyle.bold;
+        syncPropertyPanel();
+        return;
+      }
+      pushHistory();
+      const next = !sel[sel.length - 1].bold;
+      for (const o of sel) if (o.type === "text" || o.type === "pdf_text_edit") o.bold = next;
+      redrawOverlay();
+    });
+
+    document.getElementById("toggleItalicBtn").addEventListener("click", () => {
+      const sel = getSelectedObjs();
+      if (!sel.length) {
+        defaultTextStyle.italic = !defaultTextStyle.italic;
+        syncPropertyPanel();
+        return;
+      }
+      pushHistory();
+      const next = !sel[sel.length - 1].italic;
+      for (const o of sel) if (o.type === "text" || o.type === "pdf_text_edit") o.italic = next;
+      redrawOverlay();
+    });
+
+    document.getElementById("toggleUnderlineBtn").addEventListener("click", () => {
+      const sel = getSelectedObjs();
+      if (!sel.length) {
+        defaultTextStyle.underline = !defaultTextStyle.underline;
+        syncPropertyPanel();
+        return;
+      }
+      pushHistory();
+      const next = !sel[sel.length - 1].underline;
+      for (const o of sel) if (o.type === "text" || o.type === "pdf_text_edit") o.underline = next;
+      redrawOverlay();
+    });
+
+    document.getElementById("propTextInput").addEventListener("input", (e) => {
+      const p = getPrimarySelected();
+      if (p && (p.type === "text" || p.type === "pdf_text_edit")) {
+        p.text = e.target.value;
+        redrawOverlay();
+      }
+    });
+
+    document.getElementById("propFontFamily").addEventListener("change", (e) => {
+      const sel = getSelectedObjs();
+      if (!sel.length) return;
+      pushHistory();
+      for (const o of sel) {
+        if (o.type === "text" || o.type === "pdf_text_edit") {
+          o.fontFamily = e.target.value;
+        }
+      }
+      redrawOverlay();
+    });
+
+    document.getElementById("propFontSize").addEventListener("change", (e) => {
+      const sel = getSelectedObjs();
+      if (!sel.length) return;
+      pushHistory();
+      const sz = Math.max(8, Math.min(96, parseInt(e.target.value || "16", 10)));
+      for (const o of sel) {
+        if (o.type === "text" || o.type === "pdf_text_edit") o.fontSize = sz;
+      }
+      redrawOverlay();
+    });
+
+    document.getElementById("propColor").addEventListener("input", (e) => {
+      for (const o of getSelectedObjs()) o.color = e.target.value;
+      redrawOverlay();
+    });
+
+    document.getElementById("propOpacity").addEventListener("input", (e) => {
+      const v = parseInt(e.target.value, 10);
+      document.getElementById("opacityVal").textContent = `${v}%`;
+      for (const o of getSelectedObjs()) o.opacity = v;
+      redrawOverlay();
+    });
+
+    document.getElementById("propAngle").addEventListener("input", (e) => {
+      const v = parseInt(e.target.value, 10);
+      document.getElementById("angleVal").textContent = `${v}°`;
+      for (const o of getSelectedObjs()) o.angle = v;
+      redrawOverlay();
+    });
+
+    document.getElementById("propCrop").addEventListener("input", (e) => {
+      const v = parseInt(e.target.value, 10);
+      document.getElementById("cropVal").textContent = `${v}%`;
+      for (const o of getSelectedObjs()) {
+        if (o.type === "image" || o.type === "stamp") o.cropRatio = v;
+      }
+      redrawOverlay();
+    });
+
+    function reorderSelected(mode) {
+      const list = getCurrentObjs();
+      if (!selectedIds.length || list.length < 2) return;
+      pushHistory();
+      const chosen = list.filter((o) => selectedIds.includes(o.id));
+      const rest = list.filter((o) => !selectedIds.includes(o.id));
+      if (mode === "top") pageObjects[currentPage] = [...rest, ...chosen];
+      else if (mode === "bottom") pageObjects[currentPage] = [...chosen, ...rest];
+      else if (mode === "up") {
+        const idx = list.findIndex((o) => o.id === chosen[chosen.length - 1].id);
+        if (idx < list.length - 1) {
+          const copy = [...list];
+          const [moved] = copy.splice(idx, 1);
+          copy.splice(idx + 1, 0, moved);
+          pageObjects[currentPage] = copy;
+        }
+      } else if (mode === "down") {
+        const idx = list.findIndex((o) => o.id === chosen[0].id);
+        if (idx > 0) {
+          const copy = [...list];
+          const [moved] = copy.splice(idx, 1);
+          copy.splice(idx - 1, 0, moved);
+          pageObjects[currentPage] = copy;
+        }
+      }
+      redrawOverlay();
+      setStatus("已调整图层顺序。");
+    }
+
+    document.getElementById("bringTopBtn").addEventListener("click", () => reorderSelected("top"));
+    document.getElementById("sendBottomBtn").addEventListener("click", () => reorderSelected("bottom"));
+    document.getElementById("moveUpBtn").addEventListener("click", () => reorderSelected("up"));
+    document.getElementById("moveDownBtn").addEventListener("click", () => reorderSelected("down"));
+
+    function copySelected() {
+      const sel = getSelectedObjs();
+      if (!sel.length) return;
+      clipboardObjs = JSON.parse(JSON.stringify(sel));
+      setStatus(`已复制 ${clipboardObjs.length} 个对象。`);
+    }
+
+    function pasteClipboard() {
+      if (!clipboardObjs.length || !pdfJsDoc) return;
+      pushHistory();
+      const list = getCurrentObjs();
+      const newIds = [];
+      for (const src of clipboardObjs) {
+        const copy = JSON.parse(JSON.stringify(src));
+        copy.id = uid();
+        copy.x = (copy.x || 0) + 18;
+        copy.y = (copy.y || 0) + 18;
+        if (typeof copy.baselineX === "number") copy.baselineX += 18;
+        if (typeof copy.baselineY === "number") copy.baselineY += 18;
+        if (typeof copy.x2 === "number") copy.x2 += 18;
+        if (typeof copy.y2 === "number") copy.y2 += 18;
+        if (Array.isArray(copy.points)) copy.points = copy.points.map((p) => ({ x: p.x + 18, y: p.y + 18 }));
+        list.push(copy);
+        newIds.push(copy.id);
+      }
+      selectedIds = newIds;
+      redrawOverlay();
+      setStatus(`已粘贴 ${newIds.length} 个对象。`);
+    }
+
+    function deleteSelected() {
+      if (!selectedIds.length) return;
+      pushHistory();
+      pageObjects[currentPage] = getCurrentObjs().filter((o) => !selectedIds.includes(o.id));
+      const n = selectedIds.length;
+      selectedIds = [];
+      redrawOverlay();
+      setStatus(`已删除 ${n} 个选中对象。`);
+    }
+
+    document.getElementById("copyObjBtn").addEventListener("click", copySelected);
+    document.getElementById("pasteObjBtn").addEventListener("click", pasteClipboard);
+    document.getElementById("delObjBtn").addEventListener("click", deleteSelected);
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && shortcutModal.classList.contains("open")) {
+        closeShortcutModal();
+        return;
+      }
+
+      const tag = document.activeElement ? document.activeElement.tagName : "";
+      const isEditingInput = ["INPUT", "SELECT", "TEXTAREA"].includes(tag);
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        if (isEditingInput) return;
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+        if (isEditingInput) return;
+        e.preventDefault();
+        redo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c") {
+        if (isEditingInput) return;
+        copySelected();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "v") {
+        if (isEditingInput) return;
+        pasteClipboard();
+        return;
+      }
+
+      if (isEditingInput) return;
+
+      if (e.key === "?") {
+        e.preventDefault();
+        openShortcutModal();
+        return;
+      }
+      if (e.key === "Delete" || e.key === "Backspace") {
+        deleteSelected();
+        return;
+      }
+      if (e.key === "[") {
+        goToPage(currentPage - 1);
+        return;
+      }
+      if (e.key === "]") {
+        goToPage(currentPage + 1);
+        return;
+      }
+      if (e.key === "=" || e.key === "+") {
+        setZoom(zoomFactor + 0.15);
+        return;
+      }
+      if (e.key === "-") {
+        setZoom(zoomFactor - 0.15);
+        return;
+      }
+      if (e.key === "0") {
+        setZoom(1.0);
+        return;
+      }
+
+      const k = e.key.toLowerCase();
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (k === "v") setTool("select");
+        else if (k === "e") setTool("edit_pdf_text");
+        else if (k === "t") setTool("text");
+        else if (k === "s") setTool("stamp");
+        else if (k === "p") setTool("draw");
+        else if (k === "h") setTool("highlight");
+      }
+    });
+
+    function getBasePos(e) {
+      const rect = overlayCanvas.getBoundingClientRect();
+      return {
+        x: (e.clientX - rect.left) / zoomFactor,
+        y: (e.clientY - rect.top) / zoomFactor
+      };
+    }
+
+    function hitHandle(pos) {
+      const sel = getSelectedObjs();
+      if (sel.length !== 1 || currentTool !== "select") return null;
+      const b = getObjBounds(sel[0]);
+      const hs = getHandles(b);
+      const px = pos.x * zoomFactor, py = pos.y * zoomFactor;
+      if (Math.hypot(px - hs.rot.x, py - hs.rot.y) <= 9) return "rot";
+      for (const k of ["nw", "ne", "sw", "se"]) {
+        if (Math.abs(px - hs[k].x) <= 8 && Math.abs(py - hs[k].y) <= 8) return k;
+      }
+      return null;
+    }
+
+    function hitObjectAt(pos) {
+      const list = getCurrentObjs();
+      for (let i = list.length - 1; i >= 0; i--) {
+        const b = getObjBounds(list[i]);
+        if (pos.x >= b.x - 4 && pos.x <= b.x + b.w + 4 && pos.y >= b.y - 4 && pos.y <= b.y + b.h + 4) {
+          return list[i];
+        }
+      }
+      return null;
+    }
+
+    function rectsOverlap(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    overlayCanvas.addEventListener("mousedown", (e) => {
+      if (!pdfJsDoc) return;
+      const pos = getBasePos(e);
+      const list = getCurrentObjs();
+      const color = document.getElementById("propColor").value;
+      const fontFamily = document.getElementById("propFontFamily").value;
+      const fontSize = Math.max(8, Math.min(96, parseInt(document.getElementById("propFontSize").value || "16", 10)));
+      const opacity = parseInt(document.getElementById("propOpacity").value || "100", 10);
+
+      if (currentTool === "edit_pdf_text") {
+        const existingHit = list.find((o) => o.type === "pdf_text_edit" && (() => {
+          const b = getObjBounds(o);
+          return pos.x >= b.x - 3 && pos.x <= b.x + b.w + 3 && pos.y >= b.y - 3 && pos.y <= b.y + b.h + 3;
+        })());
+        if (existingHit) {
+          selectedIds = [existingHit.id];
+          redrawOverlay();
+          const inp = document.getElementById("propTextInput");
+          inp.focus();
+          inp.select();
+          setStatus("正在编辑已提取的文本块（字体已锁定，不会自动更改）。");
+          return;
+        }
+
+        const pdfHit = hitPdfTextItem(pos);
+        if (!pdfHit) {
+          setStatus("此处未检测到内嵌文本块（若为扫描件可先使用 OCR 或改用“加文字”）。");
+          return;
+        }
+        pushHistory();
+        const obj = {
+          id: uid(),
+          type: "pdf_text_edit",
+          x: pdfHit.x,
+          y: pdfHit.y,
+          w: pdfHit.w,
+          h: pdfHit.h,
+          baselineX: pdfHit.baselineX,
+          baselineY: pdfHit.baselineY,
+          text: pdfHit.str,
+          origFontName: pdfHit.realFontName,
+          fontFamily: pdfHit.inferredFamily,
+          fontSize: pdfHit.fontSizePt,
+          bold: pdfHit.isBold,
+          italic: pdfHit.isItalic,
+          underline: false,
+          color: "#0f172a",
+          bgColor: "#ffffff",
+          opacity: 100,
+          angle: 0
+        };
+        list.push(obj);
+        selectedIds = [obj.id];
+        redrawOverlay();
+        const inp = document.getElementById("propTextInput");
+        inp.focus();
+        inp.select();
+        setStatus(`已提取原文“${pdfHit.str}”，字体锁定为 ${pdfHit.realFontName || pdfHit.inferredFamily}。`);
+        return;
+      }
+
+      if (currentTool === "select") {
+        const hKey = hitHandle(pos);
+        if (hKey) {
+          pushHistory();
+          pointerDown = true;
+          interactionMode = hKey === "rot" ? "rotate" : "resize";
+          activeHandle = hKey;
+          startBasePt = pos;
+          const p = getPrimarySelected();
+          dragSnapshots = { [p.id]: JSON.parse(JSON.stringify(p)) };
+          return;
+        }
+
+        const hit = hitObjectAt(pos);
+        if (hit) {
+          if (e.shiftKey) {
+            if (selectedIds.includes(hit.id)) selectedIds = selectedIds.filter((id) => id !== hit.id);
+            else selectedIds.push(hit.id);
+          } else if (!selectedIds.includes(hit.id)) {
+            selectedIds = [hit.id];
+          }
+          pushHistory();
+          pointerDown = true;
+          interactionMode = "drag";
+          startBasePt = pos;
+          dragSnapshots = {};
+          for (const o of getSelectedObjs()) dragSnapshots[o.id] = JSON.parse(JSON.stringify(o));
+          redrawOverlay();
+          return;
+        }
+
+        if (!e.shiftKey) selectedIds = [];
+        pointerDown = true;
+        interactionMode = "marquee";
+        startBasePt = pos;
+        marqueeRect = { x: pos.x, y: pos.y, w: 0, h: 0 };
+        redrawOverlay();
+        return;
+      }
+
+      if (currentTool === "text") {
+        const txt = (document.getElementById("propTextInput").value || "标注文字").trim();
+        pushHistory();
+        const obj = {
+          id: uid(),
+          type: "text",
+          x: pos.x,
+          y: pos.y,
+          text: txt,
+          fontFamily,
+          fontSize,
+          bold: defaultTextStyle.bold,
+          italic: defaultTextStyle.italic,
+          underline: defaultTextStyle.underline,
+          color,
+          opacity,
+          angle: 0
+        };
+        list.push(obj);
+        selectedIds = [obj.id];
+        setTool("select");
+        setStatus("已添加文字，可直接拖动、缩放或修改属性。");
+        return;
+      }
+
+      if (currentTool === "stamp") {
+        if (!stampAsset) {
+          setStatus("请先手写签名、生成姓名签名或上传印章图片。");
+          return;
+        }
+        pushHistory();
+        const ratio = (stampAsset.imgEl && stampAsset.imgEl.width)
+          ? (stampAsset.imgEl.height / stampAsset.imgEl.width)
+          : 0.4;
+        const w = 150;
+        const h = Math.round(w * ratio);
+        const obj = {
+          id: uid(),
+          type: "stamp",
+          x: pos.x - w / 2,
+          y: pos.y - h / 2,
+          w,
+          h,
+          dataUrl: stampAsset.dataUrl,
+          bytes: stampAsset.bytes,
+          mime: stampAsset.mime,
+          opacity: 100,
+          angle: 0,
+          cropRatio: 100
+        };
+        list.push(obj);
+        selectedIds = [obj.id];
+        setTool("select");
+        setStatus("已放置签章，可自由拖动、缩放、旋转。");
+        return;
+      }
+
+      pushHistory();
+      pointerDown = true;
+      startBasePt = pos;
+
+      if (currentTool === "draw") {
+        interactionMode = "draw";
+        const obj = {
+          id: uid(),
+          type: "draw",
+          points: [pos],
+          color,
+          strokeWidth: 2.5,
+          opacity
+        };
+        list.push(obj);
+        activeShapeObj = obj;
+      } else {
+        interactionMode = "create_shape";
+        const obj = {
+          id: uid(),
+          type: currentTool,
+          x: pos.x,
+          y: pos.y,
+          x2: pos.x,
+          y2: pos.y,
+          w: 0,
+          h: 0,
+          color: currentTool === "highlight" ? "#facc15" : color,
+          opacity,
+          angle: 0
+        };
+        list.push(obj);
+        activeShapeObj = obj;
+      }
+    });
+
+    overlayCanvas.addEventListener("mousemove", (e) => {
+      if (!pointerDown) return;
+      const pos = getBasePos(e);
+
+      if (interactionMode === "marquee") {
+        marqueeRect = {
+          x: Math.min(startBasePt.x, pos.x),
+          y: Math.min(startBasePt.y, pos.y),
+          w: Math.abs(pos.x - startBasePt.x),
+          h: Math.abs(pos.y - startBasePt.y)
+        };
+        redrawOverlay();
+        return;
+      }
+
+      if (interactionMode === "drag" && dragSnapshots) {
+        const dx = pos.x - startBasePt.x;
+        const dy = pos.y - startBasePt.y;
+        for (const o of getSelectedObjs()) {
+          const snap = dragSnapshots[o.id];
+          if (!snap) continue;
+          if (o.type === "draw" && Array.isArray(snap.points)) {
+            o.points = snap.points.map((p) => ({ x: p.x + dx, y: p.y + dy }));
+          } else {
+            o.x = snap.x + dx;
+            o.y = snap.y + dy;
+            if (typeof snap.baselineX === "number") o.baselineX = snap.baselineX + dx;
+            if (typeof snap.baselineY === "number") o.baselineY = snap.baselineY + dy;
+            if (typeof snap.x2 === "number") o.x2 = snap.x2 + dx;
+            if (typeof snap.y2 === "number") o.y2 = snap.y2 + dy;
+          }
+        }
+        redrawOverlay();
+        return;
+      }
+
+      if (interactionMode === "resize" && dragSnapshots) {
+        const p = getPrimarySelected();
+        const snap = p && dragSnapshots[p.id];
+        if (!p || !snap) return;
+        if (p.type === "text" || p.type === "pdf_text_edit") {
+          const factor = Math.max(0.4, 1 + (pos.x - startBasePt.x) / 120);
+          p.fontSize = Math.max(8, Math.min(96, Math.round((snap.fontSize || 16) * factor)));
+        } else if (typeof snap.w === "number") {
+          const dx = pos.x - startBasePt.x;
+          const dy = pos.y - startBasePt.y;
+          p.w = Math.max(16, snap.w + (activeHandle.includes("w") ? -dx : dx));
+          p.h = Math.max(16, snap.h + (activeHandle.includes("n") ? -dy : dy));
+          if (activeHandle.includes("w")) p.x = snap.x + (snap.w - p.w);
+          if (activeHandle.includes("n")) p.y = snap.y + (snap.h - p.h);
+        }
+        redrawOverlay();
+        return;
+      }
+
+      if (interactionMode === "rotate" && dragSnapshots) {
+        const p = getPrimarySelected();
+        const snap = p && dragSnapshots[p.id];
+        if (!p || !snap) return;
+        const deltaDeg = Math.round(((pos.x - startBasePt.x) + (pos.y - startBasePt.y)) * 0.8);
+        p.angle = Math.max(-180, Math.min(180, (snap.angle || 0) + deltaDeg));
+        redrawOverlay();
+        return;
+      }
+
+      if (interactionMode === "draw" && activeShapeObj) {
+        activeShapeObj.points.push(pos);
+        redrawOverlay();
+        return;
+      }
+
+      if (interactionMode === "create_shape" && activeShapeObj) {
+        const t = activeShapeObj.type;
+        if (t === "line" || t === "arrow" || t === "underline" || t === "strike") {
+          activeShapeObj.x2 = pos.x;
+          activeShapeObj.y2 = pos.y;
+        } else {
+          activeShapeObj.x = Math.min(startBasePt.x, pos.x);
+          activeShapeObj.y = Math.min(startBasePt.y, pos.y);
+          activeShapeObj.w = Math.abs(pos.x - startBasePt.x);
+          activeShapeObj.h = Math.abs(pos.y - startBasePt.y);
+        }
+        redrawOverlay();
+      }
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (!pointerDown) return;
+      if (interactionMode === "marquee" && marqueeRect) {
+        const list = getCurrentObjs();
+        selectedIds = list.filter((o) => rectsOverlap(marqueeRect, getObjBounds(o))).map((o) => o.id);
+        marqueeRect = null;
+      }
+      pointerDown = false;
+      interactionMode = null;
+      activeHandle = null;
+      startBasePt = null;
+      dragSnapshots = null;
+      activeShapeObj = null;
+      redrawOverlay();
+    });
+
+    document.getElementById("insertImgBtn").addEventListener("click", () => {
+      if (!pdfJsDoc) {
+        setStatus("请先打开或新建 PDF 页面。");
+        return;
+      }
+      document.getElementById("imgInput").click();
+    });
+
+    document.getElementById("imgInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const reader = new FileReader();
+      reader.onload = () => {
+        const im = new Image();
+        im.onload = () => {
+          pushHistory();
+          const ratio = im.naturalWidth ? im.naturalHeight / im.naturalWidth : 0.6;
+          const w = 180;
+          const h = Math.round(w * ratio);
+          const obj = {
+            id: uid(),
+            type: "image",
+            x: 80,
+            y: 80,
+            w,
+            h,
+            dataUrl: reader.result,
+            bytes: Array.from(bytes),
+            mime: file.type,
+            opacity: 100,
+            angle: 0,
+            cropRatio: 100
+          };
+          getCurrentObjs().push(obj);
+          selectedIds = [obj.id];
+          setTool("select");
+          setStatus(`已插入图片：${file.name}`);
+        };
+        im.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+      e.target.value = "";
+    });
+
+    const padCanvas = document.getElementById("handwritePad");
+    const padCtx = padCanvas.getContext("2d");
+    let padDrawing = false;
+
+    function getPadPos(e) {
+      const r = padCanvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return {
+        x: ((clientX - r.left) * padCanvas.width) / r.width,
+        y: ((clientY - r.top) * padCanvas.height) / r.height
+      };
+    }
+
+    padCanvas.addEventListener("mousedown", (e) => {
+      padDrawing = true;
+      const p = getPadPos(e);
+      padCtx.beginPath();
+      padCtx.moveTo(p.x, p.y);
+    });
+    padCanvas.addEventListener("mousemove", (e) => {
+      if (!padDrawing) return;
+      const p = getPadPos(e);
+      padCtx.lineTo(p.x, p.y);
+      padCtx.strokeStyle = document.getElementById("sigColorSelect").value || "#0f172a";
+      padCtx.lineWidth = 2.6;
+      padCtx.lineCap = "round";
+      padCtx.stroke();
+    });
+    window.addEventListener("mouseup", () => { padDrawing = false; });
+
+    document.getElementById("clearPadBtn").addEventListener("click", () => {
+      padCtx.clearRect(0, 0, padCanvas.width, padCanvas.height);
+    });
+
+    function dataUrlToBytes(dataUrl) {
+      const b64 = dataUrl.split(",")[1];
+      const bin = atob(b64);
+      const u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      return Array.from(u8);
+    }
+
+    function setStampFromDataUrl(dataUrl, name, mime = "image/png") {
+      const im = new Image();
+      im.onload = () => {
+        stampAsset = { name, mime, bytes: dataUrlToBytes(dataUrl), dataUrl, imgEl: im };
+        document.getElementById("sigPreviewImg").src = dataUrl;
+        document.getElementById("stampStatus").textContent = `当前签章：${name}`;
+        setTool("stamp");
+        setStatus(`已设为当前签章（${name}），点击页面任意位置放置。`);
+      };
+      im.src = dataUrl;
+    }
+
+    document.getElementById("useHandwriteBtn").addEventListener("click", () => {
+      setStampFromDataUrl(padCanvas.toDataURL("image/png"), "手写签名.png", "image/png");
+    });
+
+    document.getElementById("genSigBtn").addEventListener("click", () => {
+      const name = document.getElementById("signerNameInput").value.trim();
+      if (!name) return;
+      const styleMode = document.getElementById("sigStyleSelect").value;
+      const color = document.getElementById("sigColorSelect").value;
+      const c = document.createElement("canvas");
+      c.width = 460;
+      c.height = 170;
+      const g = c.getContext("2d");
+      g.save();
+      g.translate(c.width / 2, c.height / 2 + 4);
+      g.transform(1, -0.05, -0.14, 1, 0, 0);
+      g.font = styleMode === "brush"
+        ? 'bold italic 68px "STXingkai", "STKaiti", Georgia, serif'
+        : 'italic 68px "Brush Script MT", "STKaiti", cursive';
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillStyle = color;
+      g.fillText(name, 0, 0);
+      g.restore();
+      setStampFromDataUrl(c.toDataURL("image/png"), `${name}-签名.png`, "image/png");
+    });
+
+    document.getElementById("pickStampBtn").addEventListener("click", () => document.getElementById("stampInput").click());
+    document.getElementById("stampInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => setStampFromDataUrl(reader.result, file.name, file.type || "image/png");
+      reader.readAsDataURL(file);
+      e.target.value = "";
+    });
+
+    async function reloadPdf(targetPage = 1) {
+      pdfJsDoc = await pdfjsLib.getDocument({ data: pdfBytes.slice() }).promise;
+      totalPages = pdfJsDoc.numPages;
+      pageBaseDims = {};
+      for (let i = 1; i <= totalPages; i++) {
+        const p = await pdfJsDoc.getPage(i);
+        const vp1 = p.getViewport({ scale: BASE_SCALE });
+        pageBaseDims[i] = { w: vp1.width, h: vp1.height };
+      }
+      currentPage = Math.min(Math.max(1, targetPage), totalPages);
+      document.getElementById("splitStart").max = totalPages;
+      document.getElementById("splitEnd").max = totalPages;
+      document.getElementById("splitEnd").value = totalPages;
+      emptyTip.style.display = "none";
+      pageStage.style.display = "block";
+      await renderThumbnails();
+      await renderPage(currentPage);
+    }
+
+    async function renderThumbnails() {
+      thumbsList.innerHTML = "";
+      for (let i = 1; i <= totalPages; i++) {
+        const page = await pdfJsDoc.getPage(i);
+        const vp = page.getViewport({ scale: 0.22 });
+        const item = document.createElement("div");
+        item.className = "thumb-item" + (i === currentPage ? " active" : "");
+
+        const c = document.createElement("canvas");
+        c.width = vp.width;
+        c.height = vp.height;
+        await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+
+        const footer = document.createElement("div");
+        footer.className = "thumb-footer";
+        const lbl = document.createElement("span");
+        lbl.textContent = `第 ${i} 页`;
+
+        const orderBtns = document.createElement("div");
+        orderBtns.className = "thumb-order-btns";
+        const upBtn = document.createElement("button");
+        upBtn.textContent = "↑";
+        upBtn.title = "上移";
+        upBtn.disabled = i === 1;
+        upBtn.addEventListener("click", (ev) => { ev.stopPropagation(); movePage(i - 1, i - 2); });
+
+        const dnBtn = document.createElement("button");
+        dnBtn.textContent = "↓";
+        dnBtn.title = "下移";
+        dnBtn.disabled = i === totalPages;
+        dnBtn.addEventListener("click", (ev) => { ev.stopPropagation(); movePage(i - 1, i); });
+
+        orderBtns.appendChild(upBtn);
+        orderBtns.appendChild(dnBtn);
+        footer.appendChild(lbl);
+        footer.appendChild(orderBtns);
+
+        item.appendChild(c);
+        item.appendChild(footer);
+        item.addEventListener("click", () => goToPage(i));
+        thumbsList.appendChild(item);
+      }
+    }
+
+    async function renderPage(pageNum) {
+      const page = await pdfJsDoc.getPage(pageNum);
+      const vp1 = page.getViewport({ scale: BASE_SCALE });
+      pageBaseDims[pageNum] = { w: vp1.width, h: vp1.height };
+
+      const vp = page.getViewport({ scale: BASE_SCALE * zoomFactor });
+      pdfCanvas.width = vp.width;
+      pdfCanvas.height = vp.height;
+      overlayCanvas.width = vp.width;
+      overlayCanvas.height = vp.height;
+      await page.render({ canvasContext: pdfCtx, viewport: vp }).promise;
+      await extractPdfTextItemsForPage(page);
+      pageInfo.textContent = `第 ${pageNum} / ${totalPages} 页`;
+      redrawOverlay();
+    }
+
+    async function movePage(fromIdx, toIdx) {
+      if (!pdfBytes || toIdx < 0 || toIdx >= totalPages) return;
+      pushHistory();
+      const src = await PDFDocument.load(pdfBytes);
+      const out = await PDFDocument.create();
+      const order = src.getPageIndices();
+      const [moved] = order.splice(fromIdx, 1);
+      order.splice(toIdx, 0, moved);
+      const copied = await out.copyPages(src, order);
+      copied.forEach((p) => out.addPage(p));
+      pdfBytes = await out.save();
+      await reloadPdf(toIdx + 1);
+      setStatus(`已将第 ${fromIdx + 1} 页移动到第 ${toIdx + 1} 页。`);
+    }
+
+    document.getElementById("addPageBtn").addEventListener("click", async () => {
+      pushHistory();
+      const doc = pdfBytes ? await PDFDocument.load(pdfBytes) : await PDFDocument.create();
+      const insertIdx = pdfBytes ? currentPage : 0;
+      doc.insertPage(insertIdx, [595.28, 841.89]);
+      pdfBytes = await doc.save();
+      await reloadPdf(insertIdx + 1);
+      setStatus(`已插入第 ${insertIdx + 1} 页空白页。`);
+    });
+
+    document.getElementById("dupPageBtn").addEventListener("click", async () => {
+      if (!pdfBytes) return;
+      pushHistory();
+      const doc = await PDFDocument.load(pdfBytes);
+      const [dup] = await doc.copyPages(doc, [currentPage - 1]);
+      doc.insertPage(currentPage, dup);
+      pageObjects[currentPage + 1] = JSON.parse(JSON.stringify(getCurrentObjs()));
+      pdfBytes = await doc.save();
+      await reloadPdf(currentPage + 1);
+      setStatus("已复制当前页。");
+    });
+
+    document.getElementById("rotatePageBtn").addEventListener("click", async () => {
+      if (!pdfBytes) return;
+      pushHistory();
+      const doc = await PDFDocument.load(pdfBytes);
+      const pg = doc.getPage(currentPage - 1);
+      pg.setRotation(degrees((pg.getRotation().angle + 90) % 360));
+      pdfBytes = await doc.save();
+      await reloadPdf(currentPage);
+      setStatus(`第 ${currentPage} 页已旋转 90°。`);
+    });
+
+    document.getElementById("delPageBtn").addEventListener("click", async () => {
+      if (!pdfBytes || totalPages <= 1) return;
+      pushHistory();
+      const doc = await PDFDocument.load(pdfBytes);
+      doc.removePage(currentPage - 1);
+      delete pageObjects[currentPage];
+      pdfBytes = await doc.save();
+      await reloadPdf(Math.min(currentPage, totalPages - 1));
+      setStatus("已删除当前页。");
+    });
+
+    document.getElementById("openBtn").addEventListener("click", () => document.getElementById("fileInput").click());
+    document.getElementById("fileInput").addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      pdfBytes = new Uint8Array(await f.arrayBuffer());
+      pageObjects = {};
+      selectedIds = [];
+      undoStack.length = 0;
+      redoStack.length = 0;
+      syncHistoryButtons();
+      await reloadPdf(1);
+      setStatus(`已打开：${f.name}`);
+      e.target.value = "";
+    });
+
+    document.getElementById("mergeBtn").addEventListener("click", () => {
+      if (!pdfBytes) return;
+      document.getElementById("mergeInput").click();
+    });
+    document.getElementById("mergeInput").addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length || !pdfBytes) return;
+      pushHistory();
+      const target = await PDFDocument.load(pdfBytes);
+      for (const f of files) {
+        const src = await PDFDocument.load(await f.arrayBuffer());
+        const pages = await target.copyPages(src, src.getPageIndices());
+        pages.forEach((p) => target.addPage(p));
+      }
+      pdfBytes = await target.save();
+      await reloadPdf(currentPage);
+      setStatus(`已合并 ${files.length} 个 PDF。`);
+      e.target.value = "";
+    });
+
+    document.getElementById("saveProjBtn").addEventListener("click", () => {
+      if (!pdfBytes) return;
+      const payload = {
+        version: 2,
+        currentPage,
+        pdfBase64: btoa(Array.from(pdfBytes, (b) => String.fromCharCode(b)).join("")),
+        pageObjects
+      };
+      const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "workspace.pdfproj.json";
+      a.click();
+      setStatus("已保存编辑工程文件（workspace.pdfproj.json）。");
+    });
+
+    document.getElementById("openProjBtn").addEventListener("click", () => document.getElementById("projInput").click());
+    document.getElementById("projInput").addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const txt = await f.text();
+      const data = JSON.parse(txt);
+      const bin = atob(data.pdfBase64);
+      pdfBytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) pdfBytes[i] = bin.charCodeAt(i);
+      pageObjects = data.pageObjects || {};
+      selectedIds = [];
+      await reloadPdf(data.currentPage || 1);
+      setStatus(`已恢复工程：${f.name}`);
+      e.target.value = "";
+    });
+
+    async function renderMergedPageCanvas(mime = "image/png", quality = 0.92) {
+      const out = document.createElement("canvas");
+      out.width = pdfCanvas.width;
+      out.height = pdfCanvas.height;
+      const g = out.getContext("2d");
+      if (mime === "image/jpeg") {
+        g.fillStyle = "#ffffff";
+        g.fillRect(0, 0, out.width, out.height);
+      }
+      g.drawImage(pdfCanvas, 0, 0);
+      for (const obj of getCurrentObjs()) {
+        drawSingleObject(g, obj, zoomFactor);
+      }
+      return out.toDataURL(mime, quality);
+    }
+
+    document.getElementById("exportPngBtn").addEventListener("click", async () => {
+      if (!pdfJsDoc) return;
+      const url = await renderMergedPageCanvas("image/png");
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `page-${currentPage}.png`;
+      a.click();
+      setStatus(`已导出第 ${currentPage} 页 PNG。`);
+    });
+
+    document.getElementById("exportJpgBtn").addEventListener("click", async () => {
+      if (!pdfJsDoc) return;
+      const url = await renderMergedPageCanvas("image/jpeg", 0.92);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `page-${currentPage}.jpg`;
+      a.click();
+      setStatus(`已导出第 ${currentPage} 页 JPG。`);
+    });
+
+    // 修复导出坐标、字号与基线对齐
+    async function buildBurnedPdf(startIdx = 0, endIdx = totalPages - 1) {
+      const srcDoc = await PDFDocument.load(pdfBytes);
+      const outDoc = await PDFDocument.create();
+      const indices = [];
+      for (let i = startIdx; i <= endIdx; i++) indices.push(i);
+      const pages = await outDoc.copyPages(srcDoc, indices);
+
+      const helv = await outDoc.embedFont(StandardFonts.Helvetica);
+      const helvBold = await outDoc.embedFont(StandardFonts.HelveticaBold);
+      const times = await outDoc.embedFont(StandardFonts.TimesRoman);
+      const timesBold = await outDoc.embedFont(StandardFonts.TimesRomanBold);
+      const courier = await outDoc.embedFont(StandardFonts.Courier);
+      const courierBold = await outDoc.embedFont(StandardFonts.CourierBold);
+
+      for (let k = 0; k < indices.length; k++) {
+        const pageNum = indices[k] + 1;
+        const page = pages[k];
+        outDoc.addPage(page);
+        const objs = pageObjects[pageNum] || [];
+
+        const jsPage = await pdfJsDoc.getPage(pageNum);
+        const vp1 = jsPage.getViewport({ scale: BASE_SCALE });
+        const baseW = pageBaseDims[pageNum]?.w || vp1.width;
+        const baseH = pageBaseDims[pageNum]?.h || vp1.height;
+
+        const rotAngle = page.getRotation().angle % 360;
+        const { width: rawW, height: rawH } = page.getSize();
+        const visualW = (rotAngle === 90 || rotAngle === 270) ? rawH : rawW;
+        const visualH = (rotAngle === 90 || rotAngle === 270) ? rawW : rawH;
+
+        const sx = visualW / baseW;
+        const sy = visualH / baseH;
+
+        function toPdfCoords(vx, vy) {
+          if (rotAngle === 90) return { x: vy, y: vx };
+          if (rotAngle === 180) return { x: rawW - vx, y: vy };
+          if (rotAngle === 270) return { x: rawH - vy, y: rawW - vx };
+          return { x: vx, y: rawH - vy };
+        }
+
+        for (const obj of objs) {
+          const op = Math.max(0.05, Math.min(1, (obj.opacity ?? 100) / 100));
+          const [r, g, b] = hexToRgbTuple(obj.color || "#0f172a");
+          const pdfCol = rgb(r / 255, g / 255, b / 255);
+
+          if (obj.type === "highlight" || obj.type === "erase") {
+            const pt = toPdfCoords(obj.x * sx, (obj.y + obj.h) * sy);
+            page.drawRectangle({
+              x: pt.x,
+              y: pt.y,
+              width: obj.w * sx,
+              height: obj.h * sy,
+              color: obj.type === "erase" ? rgb(1, 1, 1) : pdfCol,
+              opacity: obj.type === "erase" ? 1 : 0.35 * op
+            });
+          } else if (obj.type === "rect") {
+            const pt = toPdfCoords(obj.x * sx, (obj.y + obj.h) * sy);
+            page.drawRectangle({
+              x: pt.x,
+              y: pt.y,
+              width: obj.w * sx,
+              height: obj.h * sy,
+              borderColor: pdfCol,
+              borderWidth: 2,
+              opacity: op
+            });
+          } else if (obj.type === "line" || obj.type === "arrow" || obj.type === "underline" || obj.type === "strike") {
+            const p1 = toPdfCoords(obj.x * sx, obj.y * sy);
+            const p2 = toPdfCoords(obj.x2 * sx, obj.y2 * sy);
+            page.drawLine({
+              start: p1,
+              end: p2,
+              thickness: 2,
+              color: pdfCol,
+              opacity: op
+            });
+          } else if (obj.type === "draw" && Array.isArray(obj.points)) {
+            for (let i = 1; i < obj.points.length; i++) {
+              const p1 = toPdfCoords(obj.points[i - 1].x * sx, obj.points[i - 1].y * sy);
+              const p2 = toPdfCoords(obj.points[i].x * sx, obj.points[i].y * sy);
+              page.drawLine({
+                start: p1,
+                end: p2,
+                thickness: obj.strokeWidth || 2.2,
+                color: pdfCol,
+                opacity: op
+              });
+            }
+          } else if ((obj.type === "image" || obj.type === "stamp") && obj.bytes) {
+            const u8 = new Uint8Array(obj.bytes);
+            const emb = (obj.mime && obj.mime.includes("jpeg")) ? await outDoc.embedJpg(u8) : await outDoc.embedPng(u8);
+            const pt = toPdfCoords(obj.x * sx, (obj.y + obj.h) * sy);
+            page.drawImage(emb, {
+              x: pt.x,
+              y: pt.y,
+              width: obj.w * sx,
+              height: obj.h * sy,
+              opacity: op
+            });
+          } else if (obj.type === "pdf_text_edit" || obj.type === "text") {
+            const isPdfEdit = obj.type === "pdf_text_edit";
+            const bounds = getObjBounds(obj);
+
+            if (isPdfEdit) {
+              const bgPt = toPdfCoords((bounds.x - 1) * sx, (bounds.y + bounds.h + 1) * sy);
+              page.drawRectangle({
+                x: bgPt.x,
+                y: bgPt.y,
+                width: (bounds.w + 4) * sx,
+                height: (bounds.h + 2) * sy,
+                color: rgb(1, 1, 1),
+                opacity: 1
+              });
+            }
+
+            if (!obj.text) continue;
+            const ptSize = (obj.fontSize || (isPdfEdit ? 14 : 16)) * sy;
+            const vBaseX = (isPdfEdit ? (obj.baselineX ?? bounds.x) : obj.x) * sx;
+            const vBaseY = (isPdfEdit ? (obj.baselineY ?? (bounds.y + bounds.h * 0.82)) : obj.y) * sy;
+            const basePt = toPdfCoords(vBaseX, vBaseY);
+
+            if (/^[\x20-\x7E]+$/.test(obj.text) && ["sans", "serif", "georgia", "mono"].includes(obj.fontFamily)) {
+              let f = helv;
+              if (obj.fontFamily === "serif" || obj.fontFamily === "georgia") f = obj.bold ? timesBold : times;
+              else if (obj.fontFamily === "mono") f = obj.bold ? courierBold : courier;
+              else f = obj.bold ? helvBold : helv;
+
+              page.drawText(obj.text, {
+                x: basePt.x,
+                y: basePt.y,
+                size: ptSize,
+                font: f,
+                color: pdfCol,
+                opacity: op
+              });
+
+              if (obj.underline) {
+                const w = f.widthOfTextAtSize(obj.text, ptSize);
+                page.drawLine({
+                  start: { x: basePt.x, y: basePt.y - ptSize * 0.14 },
+                  end: { x: basePt.x + w, y: basePt.y - ptSize * 0.14 },
+                  thickness: Math.max(1, ptSize * 0.06),
+                  color: pdfCol,
+                  opacity: op
+                });
+              }
+            } else {
+              // 高分辨率离屏渲染中文/样式文本，并严格按基线对齐贴回 PDF
+              const renderScale = 3;
+              const px = Math.max(24, Math.round((obj.fontSize || 16) * renderScale));
+              const padX = Math.round(px * 0.35);
+              const ascentPx = Math.round(px * 1.05);
+              const descentPx = Math.round(px * 0.35);
+
+              const probe = document.createElement("canvas").getContext("2d");
+              probe.font = getCssFont(obj.fontFamily || "cn_sans", px, 1, !!obj.bold, !!obj.italic);
+              const textWidthPx = Math.ceil(probe.measureText(obj.text).width);
+
+              const tc = document.createElement("canvas");
+              tc.width = Math.max(16, textWidthPx + padX * 2);
+              tc.height = ascentPx + descentPx;
+              const tg = tc.getContext("2d");
+              tg.font = getCssFont(obj.fontFamily || "cn_sans", px, 1, !!obj.bold, !!obj.italic);
+              drawTextWithUnderline(tg, obj.text, padX, ascentPx, px, obj.color || "#0f172a", !!obj.underline);
+
+              const pngBytes = new Uint8Array(dataUrlToBytes(tc.toDataURL("image/png")));
+              const embTxt = await outDoc.embedPng(pngBytes);
+
+              const unit = ptSize / px;
+              const drawW = tc.width * unit;
+              const drawH = tc.height * unit;
+              const vImgLeft = vBaseX - padX * unit;
+              const vImgBottom = vBaseY + descentPx * unit;
+              const imgPt = toPdfCoords(vImgLeft, vImgBottom);
+
+              page.drawImage(embTxt, {
+                x: imgPt.x,
+                y: imgPt.y,
+                width: drawW,
+                height: drawH,
+                opacity: op
+              });
+            }
+          }
+        }
+      }
+      return outDoc.save();
+    }
+
+    function downloadBytes(bytes, filename) {
+      const blob = new Blob([bytes], { type: "application/pdf" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    document.getElementById("exportPdfBtn").addEventListener("click", async () => {
+      if (!pdfBytes || !totalPages) return;
+      const outBytes = await buildBurnedPdf(0, totalPages - 1);
+      downloadBytes(outBytes, "edited-studio.pdf");
+      setStatus("已导出完整 PDF：edited-studio.pdf");
+    });
+
+    document.getElementById("splitExportBtn").addEventListener("click", async () => {
+      if (!pdfBytes || !totalPages) return;
+      let s = Math.max(1, Math.min(totalPages, parseInt(document.getElementById("splitStart").value || "1", 10)));
+      let e = Math.max(s, Math.min(totalPages, parseInt(document.getElementById("splitEnd").value || String(totalPages), 10)));
+      const outBytes = await buildBurnedPdf(s - 1, e - 1);
+      downloadBytes(outBytes, `split-p${s}-p${e}.pdf`);
+      setStatus(`已导出第 ${s} - ${e} 页拆分 PDF。`);
+    });
+
+    document.getElementById("extractTextBtn").addEventListener("click", async () => {
+      if (!pdfJsDoc) return;
+      const page = await pdfJsDoc.getPage(currentPage);
+      const content = await page.getTextContent();
+      document.getElementById("recognizedText").value =
+        content.items.map((it) => it.str).join(" ").replace(/\s+/g, " ").trim() || "（未检测到内嵌文字）";
+      setStatus(`已提取第 ${currentPage} 页内嵌文字。`);
+    });
+
+    document.getElementById("ocrTextBtn").addEventListener("click", async () => {
+      if (!pdfJsDoc) return;
+      setStatus("正在执行 OCR 识别...");
+      const page = await pdfJsDoc.getPage(currentPage);
+      const vp = page.getViewport({ scale: 1.8 });
+      const c = document.createElement("canvas");
+      c.width = vp.width;
+      c.height = vp.height;
+      await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+      const { data } = await Tesseract.recognize(c.toDataURL("image/png"), "chi_sim+eng");
+      document.getElementById("recognizedText").value = (data.text || "").trim();
+      setStatus(`第 ${currentPage} 页 OCR 识别完成。`);
+    });
+  </script>
+</body>
+</html>
